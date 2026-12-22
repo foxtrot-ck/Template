@@ -1,0 +1,19 @@
+{
+  "name": "@f-ck/sitekit",
+  "version": "0.1.0",
+  "description": "Build a site on the worker-sovereign profile gateway: the API client with signature checks and purge, the webhook, and the view models for profiles, clubs and rosters.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ]
+}
