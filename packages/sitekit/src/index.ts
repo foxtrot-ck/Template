@@ -7,6 +7,8 @@
 //   @f-ck/sitekit/club-view       the club record view model
 //   @f-ck/sitekit/roster-view     "in now", "later today", the week
 //   @f-ck/sitekit/preview-client  a club's private preview of import drafts
+//   @f-ck/sitekit/guest-chat      the site's route for the chat bubble (server)
+//   @f-ck/sitekit/guest-bubble    the chat bubble (browser)
 export * from './client.ts';
 export * from './webhook.ts';
 export * from './signing.ts';

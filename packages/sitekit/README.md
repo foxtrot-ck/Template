@@ -39,7 +39,31 @@ const roster = await gateway.clubRoster(clubId, { from, to });
 | `@f-ck/sitekit/profile-labels` | labels for the profile vocabulary |
 | `@f-ck/sitekit/club-view` | the club record view model |
 | `@f-ck/sitekit/roster-view` | "in now", "later today", the week |
+| `@f-ck/sitekit/guest-chat` | the site's own route for the chat bubble (server: it holds the token) |
+| `@f-ck/sitekit/guest-bubble` | the chat bubble itself (browser, no framework) |
 | `@f-ck/sitekit/preview-client` | a club's private preview of import drafts (unsigned; never public) |
+
+## Guest chat
+
+Visitors write to the club without an account; the club answers in its console, where it also switches the chat on (off
+at first). Two parts:
+
+```ts
+// a route of the site, e.g. app/api/guest-chat/route.ts
+import { createGuestChat } from '@f-ck/sitekit/guest-chat';
+const chat = createGuestChat({ gatewayUrl, directoryId, token, realm });
+export { chat as GET, chat as POST, chat as DELETE };
+
+// in the browser, once, on every page
+import { mountGuestChat } from '@f-ck/sitekit/guest-bubble';
+const unmount = mountGuestChat({ lang: 'de' }); // en, de, fr, it
+```
+
+Never cache the route. It reads the visitor's address from `x-forwarded-for` (the last one in it,
+which the nearest proxy wrote; on Vercel the only one); behind more than one proxy pass `visitorIp`. Without an address messages are refused, because no limit or block could
+hold. The address does not leave the site: the gateway gets a code that changes
+every day. Colours, font and position are CSS properties on `[data-guest-chat]`, listed at the top of
+`src/guest-bubble.ts`.
 
 The package ships TypeScript source (Node 22+ with type stripping, or any bundler; in Next.js it needs
 `transpilePackages: ['@f-ck/sitekit']` when installed from a registry). After a profile schema change, run
