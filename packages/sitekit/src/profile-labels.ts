@@ -1,6 +1,6 @@
 // The fixed words of the profile page's parts (components/profile: at a glance, about, services, boundaries, the
 // gallery and its viewer, the title, the section bar). The directory uses the English defaults; a club site passes
-// its own language (a club site, as 6 Angels: lib/club-site/profile-labels.ts). Plain strings with {name}, {n} and {i} slots, filled where
+// its own language. Plain strings with {name}, {n} and {i} slots, filled where
 // they are shown, so the whole set can go to client components.
 import type { ProfileAttributeKey } from './profile-view.ts';
 

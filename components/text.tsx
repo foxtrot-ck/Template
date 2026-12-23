@@ -5,7 +5,7 @@ export function Text({ blocks }: { blocks?: TextBlock[] }) {
   if (!blocks?.length) return null;
   return (
     <div className="prose">
-      {blocks.map((b, i) => b.type === 'heading' ? <h3 key={i}>{b.text}</h3>
+      {blocks.map((b, i) => b.type === 'heading' ? <h3 key={i}>{b.inline.map((r, k) => <Run key={k} {...r} />)}</h3>
         : b.type === 'list' ? <ul key={i}>{b.items.map((it, j) => <li key={j}>{it.inline.map((r, k) => <Run key={k} {...r} />)}</li>)}</ul>
         : <p key={i}>{b.inline.map((r, k) => <Run key={k} {...r} />)}</p>)}
     </div>

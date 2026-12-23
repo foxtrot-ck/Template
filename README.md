@@ -17,14 +17,15 @@ chose to be shown there, kept current by the gateway. It runs in your own Vercel
    domain, add it in the Vercel project under Settings, Domains.
 
 What the site shows comes from your signed club record and from the women's own signed profiles, checked by
-[@f-ck/sitekit](packages/sitekit). A woman who stops sharing with your club is gone from the site within minutes, and
-at once from her own page.
+[@f-ck/sitekit](packages/sitekit). Every page view asks the gateway who may be shown: a woman who stops sharing with your
+club is gone from the site at the next one, and her photos with her.
 
 ## Settings (all optional)
 
 | Variable | What it does |
 | --- | --- |
-| `GATEWAY_URL` | Another gateway than f/ck.co's |
+| `GATEWAY_URL` | Another gateway than f/ck.co's (its sandbox in a demo) |
+| `FCKCO_REALM` | `sandbox` for a demo with invented data against f/ck.co's sandbox: every page says so, and search engines are asked to stay away |
 | `SITE_LOCALE` | `en` or `de` for every visitor; by default the visitor's browser decides |
 | `GATEWAY_DIRECTORY_ID`, `GATEWAY_TOKEN` | A site the operator registered by hand, instead of the code |
 

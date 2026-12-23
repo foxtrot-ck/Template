@@ -3,13 +3,20 @@
 // the club has the chat switched off.
 //
 //   const unmount = mountGuestChat({ lang: 'de' });   // once, in the browser, on every page of the site
+//   mountGuestChat({ lang: 'de', profile: id });      // on a woman's own page
+//
+// On her page the chat goes to her when the club chose that (gateway/README.md "Guest chat"), else to the club; the
+// first line says which. Each woman's chat is its own conversation, apart from the one with the club. The site's own
+// buttons open the chat with openGuestChat() (./guest-open.ts).
 //
 // The visitor's token lives in localStorage: the conversation is there again when they come back in the same browser,
 // until it is deleted (30 days) or they remove it. Saved with an f-ck/id, it opens on f-ck.co on any device.
 //
 // Looks: set these CSS properties on `[data-guest-chat]` (all optional):
 //   --guest-chat-accent, --guest-chat-on-accent, --guest-chat-surface, --guest-chat-text, --guest-chat-muted,
-//   --guest-chat-line, --guest-chat-radius, --guest-chat-font, --guest-chat-bottom, --guest-chat-side, --guest-chat-z
+//   --guest-chat-line, --guest-chat-radius, --guest-chat-font, --guest-chat-bottom, --guest-chat-side, --guest-chat-z,
+//   --guest-chat-open-z (while the chat is open; over a bar fixed to the top, which would cover its close button)
+import { GUEST_OPEN_EVENT } from './guest-open.ts';
 import { GUEST_WORDS, type GuestLang, type GuestWords } from './guest-words.ts';
 
 export interface GuestBubbleOptions {
@@ -17,14 +24,22 @@ export interface GuestBubbleOptions {
   endpoint?: string;
   /** en, de, fr or it; anything else is English */
   lang?: string;
+  /** the profile_id of the woman whose own page this is */
+  profile?: string;
+  /**
+   * the page has its own button for the chat (openGuestChat, ./guest-open.ts): the one in the corner comes only with an
+   * unread answer, and then stays while the page is open
+   */
+  quiet?: boolean;
   /** default document.body */
   parent?: HTMLElement;
 }
 
 interface Message { id: string; mine: boolean; body: string; created_at: string }
 interface Club { club_id: string; name: string | null }
-interface Thread { club_id: string; name: string | null; writable: boolean; saved?: boolean; messages: Message[] }
-interface State { clubs: Club[]; thread: Thread | null }
+interface Worker { profile_id: string; name: string }
+interface Thread { club_id: string | null; name: string | null; writable: boolean; saved?: boolean; messages: Message[] }
+interface State { clubs: Club[]; worker?: Worker | null; thread: Thread | null }
 
 const KEY = 'f-ck.guest-chat';
 const OPEN_MS = 8_000;
@@ -33,10 +48,11 @@ const MAX = 1000;
 const REASONS = ['abuse', 'coercion', 'underage', 'other'] as const;
 
 const CSS = `
-:host{all:initial;--accent:var(--guest-chat-accent,#111);--on-accent:var(--guest-chat-on-accent,#fff);--surface:var(--guest-chat-surface,#fff);--text:var(--guest-chat-text,#111);--muted:var(--guest-chat-muted,#5c5c5c);--line:var(--guest-chat-line,#d9d9d9);--radius:var(--guest-chat-radius,14px)}
+:host{all:initial;--accent:var(--guest-chat-accent,#111);--on-accent:var(--guest-chat-on-accent,#fff);--surface:var(--guest-chat-surface,#fff);--text:var(--guest-chat-text,#111);--muted:var(--guest-chat-muted,#5c5c5c);--line:var(--guest-chat-line,#d9d9d9);--radius:var(--guest-chat-radius,14px);--bottom:var(--guest-chat-bottom,max(16px,env(safe-area-inset-bottom)))}
 *{box-sizing:border-box;font:inherit;color:inherit;margin:0}
 [hidden]{display:none!important}
-.root{position:fixed;z-index:var(--guest-chat-z,60);right:var(--guest-chat-side,max(16px,env(safe-area-inset-right)));bottom:var(--guest-chat-bottom,max(16px,env(safe-area-inset-bottom)));font:400 15px/1.45 var(--guest-chat-font,system-ui,sans-serif);color:var(--text);text-align:left}
+.root{position:fixed;z-index:var(--guest-chat-z,60);right:var(--guest-chat-side,max(16px,env(safe-area-inset-right)));bottom:var(--bottom);font:400 15px/1.45 var(--guest-chat-font,system-ui,sans-serif);color:var(--text);text-align:left}
+.root.open{z-index:var(--guest-chat-open-z,var(--guest-chat-z,60))}
 button,select,textarea{border:0;background:none;border-radius:calc(var(--radius)*.6)}
 button{cursor:pointer}
 button:disabled{cursor:default;opacity:.55}
@@ -44,13 +60,14 @@ button:disabled{cursor:default;opacity:.55}
 .launch{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 18px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-weight:600;box-shadow:0 6px 24px rgb(0 0 0/.22);margin-left:auto}
 .launch svg{width:20px;height:20px}
 .count{min-width:20px;padding:0 6px;border-radius:999px;background:var(--on-accent);color:var(--accent);font-size:12px;line-height:20px;text-align:center}
-.panel{display:flex;flex-direction:column;width:min(370px,calc(100vw - 32px));height:min(560px,calc(100dvh - 48px));background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 16px 48px rgb(0 0 0/.28);overflow:hidden}
-header{display:flex;align-items:center;gap:8px;padding:10px 8px 10px 16px;border-bottom:1px solid var(--line)}
+.panel{display:flex;flex-direction:column;width:min(370px,calc(100vw - 32px));height:min(560px,calc(100dvh - 32px - var(--bottom)));background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 16px 48px rgb(0 0 0/.28);overflow:hidden}
+.head{display:flex;align-items:center;gap:8px;padding:10px 8px 10px 16px;border-bottom:1px solid var(--line)}
 h2{flex:1;min-width:0;font-weight:600;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .icon{display:grid;place-items:center;width:44px;height:44px}
 .icon svg{width:20px;height:20px}
 .log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain}
 .note{color:var(--muted);font-size:13px}
+.whom{font-size:14px;font-weight:600}
 .msg{max-width:85%;align-self:flex-start;display:grid;gap:2px}
 .msg.mine{align-self:flex-end;justify-items:end}
 .msg p{padding:8px 13px;border-radius:var(--radius);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
@@ -72,6 +89,7 @@ select{min-height:44px}
 .second{width:100%;min-height:44px;padding:0 18px;border:1px solid var(--muted);font-weight:600}
 .ends{padding:12px 16px;border-top:1px solid var(--line)}
 @media (max-width:480px){.root.open{left:0;right:0;bottom:0}.panel{width:100%;height:min(620px,calc(100dvh - 24px));border-radius:var(--radius) var(--radius) 0 0;padding-bottom:env(safe-area-inset-bottom)}}
+@media (max-height:480px){.root.open{bottom:0}.panel{height:100dvh;overflow-y:auto;padding-bottom:env(safe-area-inset-bottom)}.panel>*{flex-shrink:0}.log{flex:1 0 140px}.head{position:sticky;top:0;z-index:1;background:var(--surface)}}
 @media (prefers-reduced-motion:no-preference){.panel{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(8px)}}}
 `;
 
@@ -98,29 +116,30 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
 
 interface Visit { token: string | null; seen: string[] }
 /** the visitor's token and the ids of the messages they saw, for this browser; kept in memory where storage is not allowed */
-function store() {
+function store(key: string) {
   const none: Visit = { token: null, seen: [] };
   let saved = none;
   const load = () => {
     try {
-      saved = { ...none, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as object) };
+      saved = { ...none, ...(JSON.parse(localStorage.getItem(key) ?? '{}') as object) };
     } catch { /* no storage: this page only */ }
   };
   load();
   return {
+    key,
     get: () => saved,
     /** after another tab changed it */
     load,
     clear() {
       saved = none;
       try {
-        localStorage.removeItem(KEY);
+        localStorage.removeItem(key);
       } catch { /* as above */ }
     },
     set(next: Partial<Visit>) {
       saved = { ...saved, ...next };
       try {
-        localStorage.setItem(KEY, JSON.stringify(saved));
+        localStorage.setItem(key, JSON.stringify(saved));
       } catch { /* as above */ }
     },
   };
@@ -146,10 +165,17 @@ export function mountGuestChat(options: GuestBubbleOptions = {}): () => void {
   const lang: GuestLang = isLang(short) ? short : 'en';
   const w: GuestWords = GUEST_WORDS[lang];
   const time = new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : lang, { hour: '2-digit', minute: '2-digit' });
-  const visit = store();
+  // her page: her own conversation, until the first answer says that a chat here goes to the club
+  const herPage = options.profile?.toLowerCase();
+  let toHer = !!herPage;
+  let visit = store(herPage ? `${KEY}:${herPage}` : KEY);
 
   let state: State | null = null;
   let isOpen = false;
+  /** `quiet`: an unread answer has brought the corner button */
+  let called = false;
+  /** the site's button that opened the chat, or null for the one in the corner: closing gives the focus back to it */
+  let from: HTMLElement | null = null;
   let busy = false;
   let alive = true;
   let timer = 0;
@@ -158,14 +184,15 @@ export function mountGuestChat(options: GuestBubbleOptions = {}): () => void {
   const shown = new Set<string>();
 
   // ---- the elements
-  const host = el('div', { 'data-guest-chat': '', lang });
+  const host = el('div', { 'data-guest-chat': '', lang, ...(herPage ? { 'data-her-page': '' } : {}) });
   const root = el('div', { className: 'root', hidden: true });
   const count = el('span', { className: 'count', hidden: true });
   const launch = el('button', { type: 'button', className: 'launch', 'aria-haspopup': 'dialog' }, icon(ICONS.chat), el('span', {}, w.open), count);
   const title = el('h2', { id: 'title' });
   const close = el('button', { type: 'button', className: 'icon', 'aria-label': w.close }, icon(ICONS.close));
+  const whom = el('p', { className: 'whom', hidden: true });
   const intro = el('p', { className: 'note' }, w.stored);
-  const log = el('div', { className: 'log', role: 'log', 'aria-label': w.log, tabIndex: 0 }, intro);
+  const log = el('div', { className: 'log', role: 'log', 'aria-label': w.log, tabIndex: 0 }, whom, intro);
   const club = el('select', { id: 'club' });
   const clubField = el('div', { hidden: true }, el('label', { htmlFor: 'club' }, w.club), club);
   const text = el('textarea', { id: 'text', rows: 2, maxLength: MAX, placeholder: w.placeholder });
@@ -188,7 +215,7 @@ export function mountGuestChat(options: GuestBubbleOptions = {}): () => void {
   const confirm = el('button', { type: 'submit', className: 'main' });
   const cancel = el('button', { type: 'button', className: 'quiet' }, w.cancel);
   const aside = el('form', { hidden: true }, asideText, reasonField, asideError, el('div', { className: 'row' }, cancel, confirm));
-  const panel = el('div', { className: 'panel', role: 'dialog', 'aria-labelledby': 'title', hidden: true }, el('header', {}, title, close), log, form, ends, aside, keep, foot);
+  const panel = el('div', { className: 'panel', role: 'dialog', 'aria-labelledby': 'title', hidden: true }, el('div', { className: 'head' }, title, close), log, form, ends, aside, keep, foot);
   root.append(panel, launch);
   const shadow = host.attachShadow({ mode: 'open' });
   // a constructed sheet: allowed also where the site's policy refuses inline styles
@@ -206,14 +233,18 @@ export function mountGuestChat(options: GuestBubbleOptions = {}): () => void {
   function draw() {
     const t = state?.thread ?? null;
     const clubs = state?.clubs ?? [];
-    root.hidden = !state || (!clubs.length && !t);
+    const her = toHer ? (state?.worker ?? null) : null;
+    root.hidden = !state || (!(toHer ? her : clubs.length) && !t);
     root.classList.toggle('open', isOpen);
     panel.hidden = !isOpen;
-    launch.hidden = isOpen;
-    title.textContent = t?.name ?? (clubs.length === 1 ? clubs[0]!.name : null) ?? w.open;
-    clubField.hidden = !!t || clubs.length < 2;
+    title.textContent = t?.name ?? her?.name ?? (!toHer && clubs.length === 1 ? clubs[0]!.name : null) ?? w.open;
+    // on her page it must be plain who reads this
+    const name = t?.name ?? her?.name;
+    whom.textContent = toHer ? (name ? w.toHer.replace('{name}', () => name) : '') : herPage ? w.toClub : '';
+    whom.hidden = !whom.textContent;
+    clubField.hidden = !!t || toHer || clubs.length < 2;
     if (!t && [...club.options].map(o => o.value).join() !== clubs.map(c => c.club_id).join()) club.replaceChildren(...clubs.map(c => el('option', { value: c.club_id }, c.name ?? '—')));
-    const writable = t ? t.writable : clubs.length > 0;
+    const writable = t ? t.writable : toHer ? !!her : clubs.length > 0;
     form.hidden = !writable || !!asking;
     ends.hidden = writable || !!asking;
     aside.hidden = !asking;
@@ -229,14 +260,14 @@ export function mountGuestChat(options: GuestBubbleOptions = {}): () => void {
     const ids = new Set(list.map(m => m.id));
     if ([...shown].some(id => !ids.has(id))) {
       shown.clear();
-      log.replaceChildren(intro);
+      log.replaceChildren(whom, intro);
     }
     let added = false;
     for (const m of list) {
       if (shown.has(m.id)) continue;
       shown.add(m.id);
       added = true;
-      log.append(el('div', { className: m.mine ? 'msg mine' : 'msg' }, el('p', {}, m.body), el('small', {}, `${m.mine ? w.you : (t?.name ?? w.them)} · ${time.format(new Date(m.created_at))}`)));
+      log.append(el('div', { className: m.mine ? 'msg mine' : 'msg' }, el('p', {}, m.body), el('small', {}, `${m.mine ? w.you : (t?.name ?? (toHer ? w.her : w.them))} · ${time.format(new Date(m.created_at))}`)));
     }
     if (added && isOpen) log.scrollTop = log.scrollHeight;
 
@@ -244,6 +275,8 @@ export function mountGuestChat(options: GuestBubbleOptions = {}): () => void {
     const unread = unreadCount(list, visit.get().seen);
     count.hidden = !unread;
     count.textContent = String(unread);
+    called ||= unread > 0;
+    launch.hidden = isOpen || (!!options.quiet && !called);
     launch.setAttribute('aria-label', unread ? `${w.open}, ${w.unread.replace('{n}', String(unread))}` : w.open);
   }
 
@@ -256,7 +289,8 @@ export function mountGuestChat(options: GuestBubbleOptions = {}): () => void {
   // ---- talking to the site
   async function call<T>(method: string, json?: unknown): Promise<T> {
     const { token } = visit.get();
-    const r = await fetch(endpoint, {
+    const url = method === 'GET' && toHer ? `${endpoint}${endpoint.includes('?') ? '&' : '?'}profile=${encodeURIComponent(herPage!)}` : endpoint;
+    const r = await fetch(url, {
       method, cache: 'no-store', credentials: 'same-origin', body: json === undefined ? undefined : JSON.stringify(json),
       headers: { ...(token ? { 'X-Guest-Token': token } : {}), ...(json === undefined ? {} : { 'Content-Type': 'application/json' }) },
     });
@@ -265,11 +299,17 @@ export function mountGuestChat(options: GuestBubbleOptions = {}): () => void {
     return body as T;
   }
 
-  async function read() {
+  async function read(): Promise<void> {
     const began = version;
     try {
       const next = await call<State>('GET');
       if (!alive || began !== version || !Array.isArray(next.clubs)) return;
+      if (toHer && !state && !next.worker && !next.thread) {
+        // the club answers here: its conversation is the one from the other pages
+        toHer = false;
+        visit = store(KEY);
+        if (visit.get().token) return await read();
+      }
       state = next;
       // deleted, or past the retention period
       if (!next.thread && visit.get().token) visit.clear();
@@ -318,7 +358,7 @@ export function mountGuestChat(options: GuestBubbleOptions = {}): () => void {
       log.scrollTop = log.scrollHeight;
       (form.hidden ? close : text).focus();
       if (state?.thread) void read();
-    } else launch.focus();
+    } else (from?.isConnected ? from : launch).focus();
   }
 
   function ask(what: typeof asking) {
@@ -333,7 +373,10 @@ export function mountGuestChat(options: GuestBubbleOptions = {}): () => void {
     else (form.hidden ? close : text).focus();
   }
 
-  launch.addEventListener('click', () => setOpen(true));
+  launch.addEventListener('click', () => {
+    from = null;
+    setOpen(true);
+  });
   close.addEventListener('click', () => setOpen(false));
   reportBtn.addEventListener('click', () => ask('report'));
   deleteBtn.addEventListener('click', () => ask('delete'));
@@ -360,12 +403,13 @@ export function mountGuestChat(options: GuestBubbleOptions = {}): () => void {
     }
     void act(error, async () => {
       const clubs = state?.clubs ?? [];
-      const to = state?.thread?.club_id ?? (clubs.length > 1 ? club.value : clubs[0]?.club_id);
-      const r = await call<{ token: string | null; message: Message }>('POST', { body, club_id: to });
+      const her = toHer ? state?.worker : null;
+      const to = toHer ? null : state?.thread?.club_id ?? (clubs.length > 1 ? club.value : clubs[0]?.club_id);
+      const r = await call<{ token: string | null; message: Message }>('POST', toHer ? { body, profile_id: herPage } : { body, club_id: to });
       if (r.token) visit.set({ token: r.token });
       text.value = '';
-      const t = state?.thread && !r.token ? state.thread : { club_id: to ?? '', name: clubs.find(c => c.club_id === to)?.name ?? null, writable: true, messages: [] };
-      state = { clubs, thread: { ...t, messages: [...t.messages, r.message] } };
+      const t = state?.thread && !r.token ? state.thread : { club_id: to ?? null, name: her?.name ?? clubs.find(c => c.club_id === to)?.name ?? null, writable: true, messages: [] };
+      state = { ...state, clubs, thread: { ...t, messages: [...t.messages, r.message] } };
     });
   });
   aside.addEventListener('submit', e => {
@@ -395,7 +439,7 @@ export function mountGuestChat(options: GuestBubbleOptions = {}): () => void {
       } else {
         if (what === 'delete') await call('DELETE');
         visit.clear();
-        state = { clubs: state?.clubs ?? [], thread: null };
+        state = { ...state, clubs: state?.clubs ?? [], thread: null };
         ask(null);
       }
     });
@@ -406,7 +450,7 @@ export function mountGuestChat(options: GuestBubbleOptions = {}): () => void {
   document.addEventListener('visibilitychange', back);
   // another tab of this site began, removed or read the conversation (key: null when everything was cleared)
   const elsewhere = (e: StorageEvent) => {
-    if (e.key !== KEY && e.key !== null) return;
+    if (e.key !== visit.key && e.key !== null) return;
     const { token } = visit.get();
     visit.load();
     if (visit.get().token === token) return draw();
@@ -414,6 +458,17 @@ export function mountGuestChat(options: GuestBubbleOptions = {}): () => void {
     void read().then(plan);
   };
   window.addEventListener('storage', elsewhere);
+  // a button of the site asks for the chat (./guest-open.ts)
+  const asked = (e: Event) => {
+    // one chat answers, also when a page has two
+    if (root.hidden || e.defaultPrevented) return;
+    e.preventDefault();
+    const at = document.activeElement;
+    from = at instanceof HTMLElement && at !== document.body ? at : null;
+    if (isOpen) (form.hidden ? close : text).focus();
+    else setOpen(true);
+  };
+  window.addEventListener(GUEST_OPEN_EVENT, asked);
 
   (options.parent ?? document.body).append(host);
   void read().then(plan);
@@ -422,6 +477,7 @@ export function mountGuestChat(options: GuestBubbleOptions = {}): () => void {
     window.clearTimeout(timer);
     document.removeEventListener('visibilitychange', back);
     window.removeEventListener('storage', elsewhere);
+    window.removeEventListener(GUEST_OPEN_EVENT, asked);
     host.remove();
   };
 }
