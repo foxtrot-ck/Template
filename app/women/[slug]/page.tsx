@@ -1,5 +1,5 @@
-// One woman, as she signed her public profile. Asked again on every visit: a woman who stopped sharing with this
-// club is gone here at once (sitekit's isStillGranted), not only when the list refreshes.
+// One woman, as she signed her public profile. The gateway is asked on every visit, for the list and for her page: a
+// woman who stopped sharing with this club is gone here at once.
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { reportUrl } from '@f-ck/sitekit/profile-view';

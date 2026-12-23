@@ -24,6 +24,36 @@ export async function siteOrigin(): Promise<string> {
 }
 
 const MARGIN_MS = 30_000;
+/** how long a visit that just took the token gets to store it */
+const SAVE_MS = 500;
+const SAVE_TRIES = 5;
+
+type Linked = Extract<SiteState, { kind: 'linked' }>;
+const wait = (ms: number) => new Promise(done => setTimeout(done, ms));
+
+/**
+ * The token is handed out once, so it is written over a new code another visit stored meanwhile, and again after a
+ * failed write. If it cannot be stored at all, the next visit starts again with a new code.
+ */
+async function saveLinked(linked: Linked, version: string | null): Promise<Linked> {
+  let failed: unknown;
+  for (let i = 0; i < SAVE_TRIES; i++) {
+    if (i) await wait(100 * i);
+    try {
+      if (await writeState(linked, version)) return linked;
+    } catch (e) {
+      failed = e;
+    }
+    try {
+      const now = await readState();
+      if (now.state?.kind === 'linked') return now.state;
+      version = now.version;
+    } catch (e) {
+      failed = e;
+    }
+  }
+  throw new Error('This site could not store its link. Reload it for a new code.', { cause: failed });
+}
 
 async function newCode(version: string | null): Promise<Site> {
   const origin = await siteOrigin();
@@ -37,26 +67,32 @@ export async function loadSite(start = true): Promise<Site> {
   if (storageMissing()) return { kind: 'storage' };
   try {
     const { state, version } = await readState();
-    if (!state) return start ? newCode(null) : { kind: 'unreachable', message: 'No code yet' };
+    if (!state) return start ? await newCode(version) : { kind: 'unreachable', message: 'No code yet' };
     if (state.kind === 'pending') {
-      if (new Date(state.expires_at).getTime() - MARGIN_MS < Date.now()) return newCode(version);
+      if (new Date(state.expires_at).getTime() - MARGIN_MS < Date.now()) return await newCode(version);
       const claimed = await claimPairing(state.claim).catch(e => {
         if (e instanceof GatewayError && (e.status === 404 || e.status === 410)) return null;
         throw e;
       });
-      if (!claimed) return newCode(version);
+      if (!claimed) {
+        // another visit may have taken the token a moment ago and be storing it: look again before asking for a new code
+        await wait(SAVE_MS);
+        const now = await readState();
+        if (now.state?.kind === 'linked') return await withSettings(now.state);
+        if (now.version !== version && now.state) return { kind: 'connect', code: now.state.code, expires_at: now.state.expires_at, origin: now.state.origin };
+        return await newCode(now.version);
+      }
       if (claimed.status === 'pending') return { kind: 'connect', code: state.code, expires_at: state.expires_at, origin: state.origin };
-      const linked: SiteState = { kind: 'linked', directory_id: claimed.directory_id, token: claimed.token, linked_at: new Date().toISOString() };
-      await writeState(linked, version);
-      return withSettings(linked);
+      const linked: Linked = { kind: 'linked', directory_id: claimed.directory_id, token: claimed.token, linked_at: new Date().toISOString() };
+      return await withSettings(await saveLinked(linked, version));
     }
-    return withSettings(state);
+    return await withSettings(state);
   } catch (e) {
     return { kind: 'unreachable', message: e instanceof Error ? e.message : String(e) };
   }
 }
 
-async function withSettings(state: Extract<SiteState, { kind: 'linked' }>): Promise<Site> {
+async function withSettings(state: Linked): Promise<Site> {
   const settings = await siteSettings(state.token);
   if (settings.club_status !== 'approved') return { kind: 'soon', settings };
   return { kind: 'live', settings, directoryId: state.directory_id, token: state.token };

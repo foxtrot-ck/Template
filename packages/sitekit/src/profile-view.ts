@@ -603,6 +603,9 @@ export function toProfileView(input: ProfileProjection | ServedProjection, optio
   const ageMode = str(pub.public_age?.mode);
   const headline = text('headline');
   const bio = paragraphs(text('bio'));
+  // the entry the bio comes from (each text falls back on its own), or the headline's when there is no bio
+  const field = bio ? 'bio' : 'headline';
+  const copyFrom = [local, truth].find(c => str(c?.[field]));
   const identity: ProfileView['identity'] = name
     ? compact({
         name,
@@ -615,7 +618,7 @@ export function toProfileView(input: ProfileProjection | ServedProjection, optio
         occupation: str(pub.occupation),
         headline,
         bio,
-        copyLocale: headline || bio ? (str(local?.bio) || str(local?.headline) ? local?.locale : truth?.locale) : undefined,
+        copyLocale: copyFrom?.locale,
       })
     : undefined;
 
@@ -854,7 +857,7 @@ export function toProfileView(input: ProfileProjection | ServedProjection, optio
  *
  *   gatewayUrl   the gateway's origin (the club site's GATEWAY_URL: the directory deployment that hosts /report)
  *   profileId    view.profileId
- *   site         the club site's own directory id (dir_maxim, dir_erosworld): the report says where it came from
+ *   site         the club site's own directory id (GATEWAY_DIRECTORY_ID): the report says where it came from
  *   lang         en | fr | de (anything else: the reader's browser decides)
  *
  * The link carries only these ids, never anything about the visitor. Open it in the same tab or a new one; the page

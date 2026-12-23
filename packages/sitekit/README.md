@@ -23,9 +23,14 @@ const roster = await gateway.clubRoster(clubId, { from, to });
 
 - **Never show an unchecked profile.** The client verifies every projection's Ed25519 signature (RFC 8785 JCS,
   purpose `wsp/public-projection/v1`) and drops anything that fails, is not granted, or answers for another site.
-- **Purge when told.** `403 { purge: true }` drops the profile at once (`isStillGranted`). The gateway's webhook
-  (`readWebhook`, header `X-WSP-Signature`) means: delete every copy you keep, now. Cache gateway answers for at most
-  five minutes, and drop the cache on every webhook.
+- **Ask on every page view.** `profiles()` and `isStillGranted()` ask the gateway who may be shown right now, never from
+  a cache, and give nobody without a yes: a gateway that does not answer, or a site that was cut off, means an empty
+  list. So render these pages per request (no `revalidate`, no static export), and do not keep the result between
+  requests. The kit may cache the profile *texts* for five minutes; it checks them against the live answer each time.
+- **Use the photo links as they come.** Every photo's `url` is this place's own link on the gateway, checked on every
+  request. Do not download, re-host, proxy or optimise photos (no `/_next/image`): a copy outlives her decision.
+- **Purge when told.** The gateway's webhook (`readWebhook`, header `X-WSP-Signature`) means: delete every copy you
+  keep, now. It is the backup for the live question; drop your cache on every one.
 - **Keep the token on the server.** The view models may run in the browser; the client may not.
 - **Show the anonymous view to anonymous visitors.** Each profile comes as `directory` (what the worker signed for
   sites) and `public` (filtered with the schema's visibility defaults).
@@ -62,8 +67,17 @@ const unmount = mountGuestChat({ lang: 'de' }); // en, de, fr, it
 Never cache the route. It reads the visitor's address from `x-forwarded-for` (the last one in it,
 which the nearest proxy wrote; on Vercel the only one); behind more than one proxy pass `visitorIp`. Without an address messages are refused, because no limit or block could
 hold. The address does not leave the site: the gateway gets a code that changes
-every day. Colours, font and position are CSS properties on `[data-guest-chat]`, listed at the top of
-`src/guest-bubble.ts`.
+every day.
+
+On a woman's own page, pass her `profile` (her `profile_id`): the chat goes to her when the club chose that, else to the
+club, and its first line says which. The site's own buttons open the chat with `openGuestChat()` from
+`@f-ck/sitekit/guest-open`; it returns false when there is no chat to open, so the button can do what it did before.
+With `quiet: true` the corner button comes only with an unread answer, and then stays while the page is open.
+
+Colours, font and position are CSS properties on `[data-guest-chat]`, listed at the top of
+`src/guest-bubble.ts`. If the site has a bar fixed to the top, set `--guest-chat-open-z` above the bar: on a small
+phone the open chat reaches up there, and the bar would cover its close button. `--guest-chat-bottom` lifts the button
+over a tab bar.
 
 The package ships TypeScript source (Node 22+ with type stripping, or any bundler; in Next.js it needs
 `transpilePackages: ['@f-ck/sitekit']` when installed from a registry). After a profile schema change, run

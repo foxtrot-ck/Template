@@ -180,7 +180,7 @@ export interface PlaceView { code: string; name: string }
 /** markdown-lite: inline runs with **strong** / *emphasis* */
 export interface Inline { text: string; strong?: true; em?: true }
 export type TextBlock =
-  | { type: 'heading'; text: string }
+  | { type: 'heading'; text: string; inline: Inline[] }
   | { type: 'paragraph'; text: string; inline: Inline[] }
   | { type: 'list'; items: { text: string; inline: Inline[] }[] };
 
@@ -567,31 +567,53 @@ function dateText(iso: string, locale: string): string {
 
 function inline(text: string): Inline[] {
   const out: Inline[] = [];
-  for (const part of text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g)) {
+  for (const part of text.split(/(\*\*[^*\s](?:[^*\n]*[^*\s])?\*\*|\*[^*\s](?:[^*\n]*[^*\s])?\*)/g)) {
     if (!part) continue;
-    if (/^\*\*[^*]+\*\*$/.test(part)) out.push({ text: part.slice(2, -2), strong: true });
-    else if (/^\*[^*]+\*$/.test(part)) out.push({ text: part.slice(1, -1), em: true });
+    if (/^\*\*[^*\s](?:[^*]*[^*\s])?\*\*$/.test(part)) out.push({ text: part.slice(2, -2), strong: true });
+    else if (/^\*[^*\s](?:[^*]*[^*\s])?\*$/.test(part)) out.push({ text: part.slice(1, -1), em: true });
     else out.push({ text: part });
   }
   return out;
 }
 const plain = (runs: Inline[]) => runs.map(r => r.text).join('');
 
-/** markdown-lite → blocks: paragraphs (blank-line separated), "## " headings, "- " lists, **strong**, *emphasis* */
+/** markdown-lite → blocks: paragraphs (blank-line separated), "## " headings, "- " lists, **strong**, *emphasis*.
+ * A heading or a list needs no blank line around it; a line under a list item goes on with that item. */
 export function markdownLite(text: string | undefined): TextBlock[] | undefined {
   if (!text) return undefined;
   const blocks: TextBlock[] = [];
   for (const chunk of text.replace(/\r\n?/g, '\n').split(/\n{2,}/)) {
-    const lines = chunk.split('\n').map(l => l.trim()).filter(Boolean);
-    if (!lines.length) continue;
-    if (lines.length === 1 && /^#{1,3}\s+\S/.test(lines[0]!)) {
-      blocks.push({ type: 'heading', text: lines[0]!.replace(/^#{1,3}\s+/, '') });
-    } else if (lines.every(l => /^[-*]\s+\S/.test(l))) {
-      blocks.push({ type: 'list', items: lines.map(l => { const runs = inline(l.replace(/^[-*]\s+/, '')); return { text: plain(runs), inline: runs }; }) });
-    } else {
-      const runs = inline(lines.join(' '));
-      blocks.push({ type: 'paragraph', text: plain(runs), inline: runs });
+    let prose: string[] = [];
+    let items: string[] = [];
+    const flush = () => {
+      if (prose.length) {
+        const runs = inline(prose.join(' '));
+        blocks.push({ type: 'paragraph', text: plain(runs), inline: runs });
+      }
+      if (items.length) {
+        blocks.push({ type: 'list', items: items.map(item => {
+          const runs = inline(item);
+          return { text: plain(runs), inline: runs };
+        }) });
+      }
+      prose = [];
+      items = [];
+    };
+    for (const line of chunk.split('\n').map(l => l.trim()).filter(Boolean)) {
+      if (/^#{1,3}\s+\S/.test(line)) {
+        flush();
+        const runs = inline(line.replace(/^#{1,3}\s+/, ''));
+        blocks.push({ type: 'heading', text: plain(runs), inline: runs });
+      } else if (/^[-*]\s+\S/.test(line)) {
+        if (prose.length) flush();
+        items.push(line.replace(/^[-*]\s+/, ''));
+      } else if (items.length) {
+        items.push(`${items.pop()} ${line}`);
+      } else {
+        prose.push(line);
+      }
     }
+    flush();
   }
   return some(blocks);
 }
@@ -794,7 +816,9 @@ export function toClubView(input: ClubProjection | ServedClubProjection, options
   const aboutBlocks = markdownLite(text('about'));
   const philosophy = markdownLite(text('philosophy'));
   const manifesto = markdownLite(text('manifesto'));
-  const fromLocal = ['tagline', 'about', 'philosophy', 'manifesto'].some(f => str(local?.[f as TextField]));
+  // the language of the text a reader mostly sees here: "about", or the first of the others there is
+  const shownField = (['about', 'philosophy', 'manifesto', 'tagline'] as const).find(f => text(f));
+  const fromLocal = !!shownField && !!str(local?.[shownField]);
   const about: ClubView['about'] = tagline || aboutBlocks || philosophy || manifesto
     ? compact({ tagline, about: aboutBlocks, philosophy, manifesto, copyLocale: fromLocal ? local?.locale : truth?.locale })
     : undefined;
@@ -850,8 +874,10 @@ export function toClubView(input: ClubProjection | ServedClubProjection, options
       exceptions,
       note: text('hours_note'),
     })! as ClubHoursView;
-    if (!days && mode.value !== 'appointment_only' && !exceptions) hours = undefined; // regular hours with nothing to show
-    else if (options.now) hours.status = openStatus(hours, options.now, locale, options.labels);
+    const known = !!days || !!exceptions || mode.value === 'appointment_only';
+    if (!known && !hours.note) hours = undefined; // regular hours with nothing to show
+    // a note alone says neither open nor closed
+    else if (options.now && known) hours.status = openStatus(hours, options.now, locale, options.labels);
   }
 
   // ---- location ----
