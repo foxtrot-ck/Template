@@ -10,7 +10,7 @@ import './globals.css';
 export async function generateMetadata(): Promise<Metadata> {
   const site = await currentSite();
   const settings = site.kind === 'live' || site.kind === 'soon' ? site.settings : null;
-  const name = settings?.name ?? 'Club site';
+  const name = settings?.name.trim() || 'Club site';
   const { accent } = lookOf(settings);
   // not indexed until the club is live, and never as a demo
   return {
