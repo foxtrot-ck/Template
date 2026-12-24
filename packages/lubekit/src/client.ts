@@ -401,7 +401,10 @@ export function createGatewayClient(options: GatewayClientOptions): GatewayClien
       if (asked.to <= asked.from) return { profile_id: profileId, shifts: [] }; // already over
       try {
         const response = await request('shifts', `/api/v1/profiles/${encodeURIComponent(profileId)}/shifts${range(asked)}`);
-        if (response.ok) return (await response.json()) as ProfileShifts;
+        if (response.ok) {
+          const body = (await response.json()) as ProfileShifts | null;
+          if (body?.profile_id === profileId && Array.isArray(body.shifts)) return body; // never another profile's
+        }
       } catch {
         // unreachable: show nothing
       }

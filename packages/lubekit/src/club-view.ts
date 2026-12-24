@@ -582,7 +582,7 @@ const plain = (runs: Inline[]) => runs.map(r => r.text).join('');
 export function markdownLite(text: string | undefined): TextBlock[] | undefined {
   if (!text) return undefined;
   const blocks: TextBlock[] = [];
-  for (const chunk of text.replace(/\r\n?/g, '\n').split(/\n{2,}/)) {
+  for (const chunk of text.replace(/\r\n?/g, '\n').split(/\n(?:[^\S\n]*\n)+/)) {
     let prose: string[] = [];
     let items: string[] = [];
     const flush = () => {
