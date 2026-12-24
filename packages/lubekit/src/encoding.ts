@@ -7,7 +7,7 @@ export function b64url(bytes: Uint8Array): string {
 }
 
 export function fromB64url(s: string): Uint8Array<ArrayBuffer> {
-  if (!/^[A-Za-z0-9_-]*$/.test(s)) throw new TypeError('not base64url');
+  if (!/^[A-Za-z0-9_-]*$/.test(s) || s.length % 4 === 1) throw new TypeError('not base64url');
   const pad = s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4);
   const bin = atob(pad);
   const out = new Uint8Array(bin.length);

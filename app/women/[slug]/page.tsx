@@ -2,7 +2,7 @@
 // woman who stopped sharing with this club is gone here at once.
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import { reportUrl } from '@f-ck/sitekit/profile-view';
+import { reportUrl } from '@f-ck/lubekit/profile-view';
 import { clubPage } from '@/lib/data';
 import { client, GATEWAY_URL } from '@/lib/gateway';
 import { locale, STRINGS } from '@/lib/i18n';

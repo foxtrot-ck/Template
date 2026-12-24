@@ -5,8 +5,8 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  // @f-ck/sitekit ships TypeScript source
-  transpilePackages: ['@f-ck/sitekit'],
+  // @f-ck/lubekit ships TypeScript source
+  transpilePackages: ['@f-ck/lubekit'],
   images: { unoptimized: true },
   // this folder is the whole app, also inside the gateway's repository (templates/club-site)
   turbopack: { root: path.dirname(fileURLToPath(import.meta.url)) },

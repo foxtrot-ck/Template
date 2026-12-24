@@ -1,11 +1,11 @@
-# @f-ck/sitekit
+# @f-ck/lubekit
 
 Build a site on the worker-sovereign profile gateway: a club's site, one worker's own site, a regional directory.
 Everything a site learns about a worker comes from the gateway's API, and only what that worker granted the site.
 
 ```ts
-import { createGatewayClient, readWebhook } from '@f-ck/sitekit';
-import { toProfileView } from '@f-ck/sitekit/profile-view';
+import { createGatewayClient, readWebhook } from '@f-ck/lubekit';
+import { toProfileView } from '@f-ck/lubekit/profile-view';
 
 const gateway = createGatewayClient({
   gatewayUrl: process.env.GATEWAY_URL!,   // the gateway's origin
@@ -39,14 +39,18 @@ const roster = await gateway.clubRoster(clubId, { from, to });
 
 | Import | What |
 |---|---|
-| `@f-ck/sitekit` | the client, the webhook, signatures, JCS, the audience filter, the schema's visibility defaults |
-| `@f-ck/sitekit/profile-view` | the profile view model and `reportUrl()` (every profile page links to the report form) |
-| `@f-ck/sitekit/profile-labels` | labels for the profile vocabulary |
-| `@f-ck/sitekit/club-view` | the club record view model |
-| `@f-ck/sitekit/roster-view` | "in now", "later today", the week |
-| `@f-ck/sitekit/guest-chat` | the site's own route for the chat bubble (server: it holds the token) |
-| `@f-ck/sitekit/guest-bubble` | the chat bubble itself (browser, no framework) |
-| `@f-ck/sitekit/preview-client` | a club's private preview of import drafts (unsigned; never public) |
+| `@f-ck/lubekit` | the client, the webhook, signatures, JCS, the audience filter, the schema's visibility defaults |
+| `@f-ck/lubekit/profile-view` | the profile view model and `reportUrl()` (every profile page links to the report form) |
+| `@f-ck/lubekit/profile-labels` | labels for the profile vocabulary |
+| `@f-ck/lubekit/club-view` | the club record view model |
+| `@f-ck/lubekit/roster-view` | "in now", "later today", the week |
+| `@f-ck/lubekit/guest-chat` | the site's own route for the chat bubble (server: it holds the token) |
+| `@f-ck/lubekit/guest-bubble` | the chat bubble itself (browser, no framework) |
+| `@f-ck/lubekit/site-files` | a sandbox site's own private files at the gateway: its texts, pictures and looks (server: it holds the token) |
+| `@f-ck/lubekit/preview-client` | a club's private preview of import drafts (unsigned; never public) |
+| `@f-ck/lubekit/market` | the trade board's vocabulary and shapes (listings, posters, facts, cantons) |
+| `@f-ck/lubekit/market-query` | its filters, order and paging (the gateway uses the same code) |
+| `@f-ck/lubekit/market-client` | reads the public listings: `createMarketClient({ gatewayUrl })`. A fault is an error, never an empty board |
 
 ## Guest chat
 
@@ -55,12 +59,12 @@ at first). Two parts:
 
 ```ts
 // a route of the site, e.g. app/api/guest-chat/route.ts
-import { createGuestChat } from '@f-ck/sitekit/guest-chat';
+import { createGuestChat } from '@f-ck/lubekit/guest-chat';
 const chat = createGuestChat({ gatewayUrl, directoryId, token, realm });
 export { chat as GET, chat as POST, chat as DELETE };
 
 // in the browser, once, on every page
-import { mountGuestChat } from '@f-ck/sitekit/guest-bubble';
+import { mountGuestChat } from '@f-ck/lubekit/guest-bubble';
 const unmount = mountGuestChat({ lang: 'de' }); // en, de, fr, it
 ```
 
@@ -71,7 +75,7 @@ every day.
 
 On a woman's own page, pass her `profile` (her `profile_id`): the chat goes to her when the club chose that, else to the
 club, and its first line says which. The site's own buttons open the chat with `openGuestChat()` from
-`@f-ck/sitekit/guest-open`; it returns false when there is no chat to open, so the button can do what it did before.
+`@f-ck/lubekit/guest-open`; it returns false when there is no chat to open, so the button can do what it did before.
 With `quiet: true` the corner button comes only with an unread answer, and then stays while the page is open.
 
 Colours, font and position are CSS properties on `[data-guest-chat]`, listed at the top of
@@ -80,5 +84,5 @@ phone the open chat reaches up there, and the bar would cover its close button. 
 over a tab bar.
 
 The package ships TypeScript source (Node 22+ with type stripping, or any bundler; in Next.js it needs
-`transpilePackages: ['@f-ck/sitekit']` when installed from a registry). After a profile schema change, run
+`transpilePackages: ['@f-ck/lubekit']` when installed from a registry). After a profile schema change, run
 `npm run generate` here; a test fails until the generated visibility defaults match the schema.

@@ -1,4 +1,4 @@
-import type { TextBlock } from '@f-ck/sitekit/club-view';
+import type { TextBlock } from '@f-ck/lubekit/club-view';
 
 /** the club's own texts (markdown-lite from its signed record) */
 export function Text({ blocks }: { blocks?: TextBlock[] }) {
