@@ -1,8 +1,8 @@
 // The club and its women, for a linked and approved site. Only what the gateway serves to this site, checked by
-// @f-ck/sitekit; the public projection, because visitors are not signed in.
+// @f-ck/lubekit; the public projection, because visitors are not signed in.
 import 'server-only';
-import { toClubView, type ClubView } from '@f-ck/sitekit/club-view';
-import { toProfileView, type ProfileView } from '@f-ck/sitekit/profile-view';
+import { toClubView, type ClubView } from '@f-ck/lubekit/club-view';
+import { toProfileView, type ProfileView } from '@f-ck/lubekit/profile-view';
 import { client } from './gateway';
 import type { Locale } from './i18n';
 

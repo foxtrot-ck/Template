@@ -1,7 +1,7 @@
 // The gateway this site shows a club from: f/ck.co's, unless GATEWAY_URL names another. Three calls are the
-// template's own (pairing and its settings); everything else is @f-ck/sitekit, which checks every signature.
+// template's own (pairing and its settings); everything else is @f-ck/lubekit, which checks every signature.
 import 'server-only';
-import { createClientState, createGatewayClient, REALM_HEADER, realmOf, type GatewayClient, type Realm } from '@f-ck/sitekit';
+import { createClientState, createGatewayClient, REALM_HEADER, realmOf, type GatewayClient, type Realm } from '@f-ck/lubekit';
 
 /** FCKCO_REALM: `live` (the default) or `sandbox`; a typo stops the site instead of quietly making a demo a real one */
 function siteRealm(): Realm {
@@ -59,7 +59,7 @@ const state = createClientState();
 export function client(directoryId: string, token: string): GatewayClient {
   return createGatewayClient({
     gatewayUrl: GATEWAY_URL, directoryId, token, realm: REALM, state,
-    // only what a list says is cached. Who may be shown is asked on every view (sitekit), so a woman who stops sharing
+    // only what a list says is cached. Who may be shown is asked on every view (lubekit), so a woman who stops sharing
     // is gone at the next one
     requestInit: kind => ({ next: { revalidate: kind === 'roster' ? 60 : 300, tags: [kind] } }),
   });

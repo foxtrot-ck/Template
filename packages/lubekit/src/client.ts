@@ -204,7 +204,7 @@ export function createGatewayClient(options: GatewayClientOptions): GatewayClien
   const timeoutMs = options.timeoutMs ?? 5000;
   const purgeWindowMs = options.purgeWindowMs ?? 300_000;
   const state = options.state ?? createClientState();
-  const warn = options.warn ?? ((m: string) => console.warn(`[sitekit] ${m}`));
+  const warn = options.warn ?? ((m: string) => console.warn(`[lubekit] ${m}`));
   const doFetch: typeof fetch = (input, init) => (options.fetch ?? globalThis.fetch)(input, init);
 
   const isPurged = (profileId: string, now: number): boolean => {
@@ -366,7 +366,7 @@ export function createGatewayClient(options: GatewayClientOptions): GatewayClien
         const response = await request('clubs', '/api/v1/clubs', { withToken: audience === 'directory' });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const body = (await response.json()) as { clubs?: { projection: ClubEnvelope }[] };
-        return verifyClubs((body.clubs ?? []).map(c => c.projection), audience, warn);
+        return verifyClubs((body.clubs ?? []).map(c => c?.projection), audience, warn);
       } catch (e) {
         if (!(e instanceof RealmMismatch)) warn(`clubs could not be read from the gateway: ${(e as Error).message}`);
         return [];
@@ -412,11 +412,11 @@ export function createGatewayClient(options: GatewayClientOptions): GatewayClien
 }
 
 /** keeps the club projections whose signature verifies and whose audience is the one asked for */
-export async function verifyClubs(list: ClubEnvelope[], audience: ClubAudience, warn: (m: string) => void = m => console.warn(`[sitekit] ${m}`)): Promise<ClubProjection[]> {
+export async function verifyClubs(list: ClubEnvelope[], audience: ClubAudience, warn: (m: string) => void = m => console.warn(`[lubekit] ${m}`)): Promise<ClubProjection[]> {
   const out: ClubProjection[] = [];
   for (const e of list) {
-    const ok = await verifyDocument(e.signature_meta, e.projection, CLUB_PROJECTION_PURPOSE);
-    if (ok.ok && e.projection.audience === audience) out.push(e.projection);
+    const ok = await verifyDocument(e?.signature_meta, e?.projection, CLUB_PROJECTION_PURPOSE);
+    if (ok.ok && e.projection?.audience === audience) out.push(e.projection);
     else warn(`club projection dropped: ${ok.ok ? 'wrong audience' : ok.reason}`);
   }
   return out;

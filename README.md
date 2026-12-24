@@ -17,7 +17,7 @@ chose to be shown there, kept current by the gateway. It runs in your own Vercel
    domain, add it in the Vercel project under Settings, Domains.
 
 What the site shows comes from your signed club record and from the women's own signed profiles, checked by
-[@f-ck/sitekit](packages/sitekit). Every page view asks the gateway who may be shown: a woman who stops sharing with your
+[@f-ck/lubekit](packages/lubekit). Every page view asks the gateway who may be shown: a woman who stops sharing with your
 club is gone from the site at the next one, and her photos with her.
 
 ## Settings (all optional)
