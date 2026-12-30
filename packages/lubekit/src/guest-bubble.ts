@@ -10,7 +10,7 @@
 // buttons open the chat with openGuestChat() (./guest-open.ts).
 //
 // The visitor's token lives in localStorage: the conversation is there again when they come back in the same browser,
-// until it is deleted (30 days) or they remove it. Saved with an f-ck/id, it opens on f-ck.co on any device.
+// until it is deleted (30 days) or they remove it. Saved with a l-ck/key, it opens on f-ck.co on any device.
 //
 // Looks: set these CSS properties on `[data-guest-chat]` (all optional):
 //   --guest-chat-accent, --guest-chat-on-accent, --guest-chat-surface, --guest-chat-text, --guest-chat-muted,
